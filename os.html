@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Process Monitor - Real-Time System Dashboard</title>
+    <meta name="description" content="Real-time process monitoring dashboard for CPU usage, memory consumption, and process management." />
+    <meta name="author" content="Process Monitor" />
+    <meta property="og:title" content="Process Monitor - Real-Time System Dashboard" />
+    <meta property="og:description" content="Monitor system processes, CPU and memory usage in real-time with an intuitive dashboard." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Tailwind Play CDN (no build) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    <!-- React + ReactDOM UMD -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+    <!-- Babel for JSX in-browser (development only; ok for local dev) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Chart.js for charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+      /* Your custom CSS variables and Tailwind-friendly classes (kept from your input) */
+      :root {
+        --background: 222 47% 6%;
+        --foreground: 210 40% 98%;
+
+        --card: 222 47% 8%;
+        --card-foreground: 210 40% 98%;
+
+        --popover: 222 47% 8%;
+        --popover-foreground: 210 40% 98%;
+
+        --primary: 180 70% 50%;
+        --primary-foreground: 222 47% 6%;
+
+        --secondary: 222 30% 14%;
+        --secondary-foreground: 210 40% 98%;
+
+        --muted: 222 30% 12%;
+        --muted-foreground: 215 20% 55%;
+
+        --accent: 180 70% 50%;
+        --accent-foreground: 222 47% 6%;
+
+        --destructive: 0 72% 51%;
+        --destructive-foreground: 210 40% 98%;
+
+        --warning: 38 92% 50%;
+        --warning-foreground: 222 47% 6%;
+
+        --success: 142 76% 36%;
+        --success-foreground: 210 40% 98%;
+
+        --border: 222 30% 18%;
+        --input: 222 30% 18%;
+        --ring: 180 70% 50%;
+
+        --radius: 0.75rem;
+
+        --chart-1: 180 70% 50%;
+        --chart-2: 280 70% 60%;
+        --chart-3: 38 92% 50%;
+        --chart-4: 142 76% 36%;
+        --chart-5: 0 72% 51%;
+
+        --glow-primary: 0 0 20px hsl(180 70% 50% / 0.3);
+        --glow-warning: 0 0 20px hsl(38 92% 50% / 0.3);
+        --glow-danger: 0 0 20px hsl(0 72% 51% / 0.3);
+        --glow-success: 0 0 20px hsl(142 76% 36% / 0.3);
+
+        --sidebar-background: 222 47% 6%;
+        --sidebar-foreground: 240 4.8% 95.9%;
+      }
+
+      html, body, #root {
+        height: 100%;
+      }
+
+      body {
+        background-color: hsl(var(--background));
+        color: hsl(var(--foreground));
+        font-family: 'Inter', system-ui, sans-serif;
+        -webkit-font-smoothing:antialiased;
+        -moz-osx-font-smoothing:grayscale;
+      }
+
+      .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+      .glow-primary { box-shadow: var(--glow-primary); }
+      .glow-warning { box-shadow: var(--glow-warning); }
+      .glow-danger { box-shadow: var(--glow-danger); }
+      .glow-success { box-shadow: var(--glow-success); }
+
+      .stat-card {
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        padding: 1.5rem;
+        border-radius: 1rem;
+        transition: all .2s;
+      }
+      .chart-container {
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        padding: 1.5rem;
+        border-radius: 1rem;
+      }
+
+      .status-indicator { display:inline-block; height:0.5rem; width:0.5rem; border-radius:9999px; }
+      .status-running { background: hsl(var(--success)); box-shadow: 0 0 8px hsla(142,76%,36%,0.6); }
+      .status-warning { background: hsl(var(--warning)); box-shadow: 0 0 8px hsla(38,92%,50%,0.6); }
+      .status-stopped { background: hsl(var(--destructive)); box-shadow: 0 0 8px hsla(0,72%,51%,0.6); }
+      .status-idle { background: hsl(var(--muted-foreground)); }
+
+      .progress-bar { height: 0.5rem; width:100%; background: hsl(var(--secondary)); border-radius:9999px; overflow:hidden; }
+      .progress-bar-fill { height:100%; transition: width .5s; border-radius:9999px; }
+
+      /* small helpers */
+      .text-muted-foreground { color: hsl(var(--muted-foreground)); }
+      .bg-secondary { background: hsl(var(--secondary)); }
+      .bg-card { background: hsl(var(--card)); }
+
+      /* Responsive container like your original */
+      .container-wide { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+    </style>
+  </head>
+
+  <body>
+    <div id="root"></div>
+
+    <!-- App code using React (JSX compiled by Babel). -->
+    <script type="text/babel">
+
+      const { useState, useEffect, useCallback, useRef } = React;
+
+      /* ---------- Small SVG icons (replacements for lucide icons) ---------- */
+      const IconActivity = ({ className = "inline-block", size = 20 }) => (
+        <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 12h3l2-9 2 18 2-6h3" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      );
+      const IconBell = ({ size=18 }) => (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6 6 0 1 0-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0a3 3 0 1 1-6 0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      );
+      const IconSettings = ({ size=18 }) => (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7z" strokeWidth="1.5"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 .94 1.65 1.65 0 0 1-3.1 0 1.65 1.65 0 0 0-1-.94 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-.94-1 1.65 1.65 0 0 1 0-3.1 1.65 1.65 0 0 0 .94-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06A2 2 0 1 1 6.1 2.1l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-.94 1.65 1.65 0 0 1 3.1 0 1.65 1.65 0 0 0 1 .94h0a1.65 1.65 0 0 0 1.82-.33l.06-.06A2 2 0 1 1 19.4 4.6l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 .94 1 1.65 1.65 0 0 1 0 3.1 1.65 1.65 0 0 0-.94 1v0z" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      );
+      const IconCpu = ({ size=20 }) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="7" y="7" width="10" height="10" rx="2" strokeWidth="1.6"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>);
+      const IconHardDrive = ({ size=20 }) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="7" width="20" height="10" rx="2" strokeWidth="1.5"/><path d="M6 17v0" strokeWidth="1.5" strokeLinecap="round"/></svg>);
+      const IconAlert = ({ size=20 }) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" strokeWidth="1.4"/><path d="M12 9v4M12 17h.01" strokeWidth="1.4" strokeLinecap="round"/></svg>);
+
+      /* ------------ Utility: random process generation (kept logic similar) ------------ */
+      const processNames = [
+        'nginx', 'postgres', 'redis-server', 'node', 'python3', 'docker',
+        'systemd', 'sshd', 'cron', 'apache2', 'mysql', 'mongodb',
+        'elasticsearch', 'kafka', 'zookeeper', 'consul', 'prometheus', 'grafana'
+      ];
+      const users = ['root', 'www-data', 'postgres', 'redis', 'node', 'admin'];
+
+      function generateRandomProcess(pid) {
+        const statuses = ['running','sleeping','stopped','zombie'];
+        const weights = [0.6,0.3,0.07,0.03];
+        const r = Math.random();
+        let cumulative = 0;
+        let status = 'running';
+        for (let i=0;i<weights.length;i++){
+          cumulative += weights[i];
+          if (r <= cumulative){ status = statuses[i]; break; }
+        }
+        return {
+          pid,
+          name: processNames[Math.floor(Math.random()*processNames.length)],
+          status,
+          cpu: Math.random()*30,
+          memory: Math.random()*20,
+          user: users[Math.floor(Math.random()*users.length)],
+          startTime: new Date(Date.now() - Math.random()*86400000*7).toISOString()
+        };
+      }
+
+      /* -------------- Hook-like: useProcessData (converted to plain React logic) -------------- */
+      function useProcessData() {
+        const [processes, setProcesses] = useState(() => Array.from({length:20}, (_,i) => generateRandomProcess(1000+i)));
+        const [chartData, setChartData] = useState([]);
+        const [metrics, setMetrics] = useState({
+          cpuUsage: 45,
+          memoryUsage: 62,
+          totalProcesses: 20,
+          activeAlerts: 2
+        });
+
+        const updateData = useCallback(() => {
+          setProcesses(prev => prev.map(p => ({
+            ...p,
+            cpu: Math.max(0, Math.min(100, p.cpu + (Math.random()-0.5)*10)),
+            memory: Math.max(0, Math.min(100, p.memory + (Math.random()-0.5)*5))
+          })));
+
+          setMetrics(prev => {
+            const newCpu = Math.max(10, Math.min(90, prev.cpuUsage + (Math.random()-0.5)*15));
+            const newMemory = Math.max(30, Math.min(85, prev.memoryUsage + (Math.random()-0.5)*8));
+            return {
+              cpuUsage: newCpu,
+              memoryUsage: newMemory,
+              totalProcesses: prev.totalProcesses,
+              activeAlerts: newCpu > 70 || newMemory > 75 ? Math.min(5, prev.activeAlerts + 1) : Math.max(0, prev.activeAlerts - 1),
+            };
+          });
+
+          setChartData(prev => {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-GB', { hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit' });
+            const newPoint = {
+              time: timeStr,
+              cpu: Math.max(10, Math.min(90, (prev[prev.length-1]?.cpu || 45) + (Math.random()-0.5)*15)),
+              memory: Math.max(30, Math.min(85, (prev[prev.length-1]?.memory || 62) + (Math.random()-0.5)*8))
+            };
+            const newData = [...prev, newPoint].slice(-20);
+            return newData;
+          });
+
+        }, []);
+
+        const killProcess = useCallback((pid) => {
+          setProcesses(prev => prev.map(p => p.pid === pid ? {...p, status:'stopped', cpu:0, memory:0} : p));
+          setMetrics(prev => ({ ...prev, totalProcesses: Math.max(0, prev.totalProcesses - 1) }));
+        }, []);
+
+        const restartProcess = useCallback((pid) => {
+          setProcesses(prev => prev.map(p => p.pid === pid ? {...p, status:'running', cpu: Math.random()*20, memory: Math.random()*15} : p));
+        }, []);
+
+        useEffect(() => {
+          // initialize chart data
+          const initialData = [];
+          const now = Date.now();
+          for (let i=19;i>=0;i--){
+            const time = new Date(now - i*2000);
+            initialData.push({
+              time: time.toLocaleTimeString('en-GB', { hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit' }),
+              cpu: 40 + Math.random()*30,
+              memory: 55 + Math.random()*20
+            });
+          }
+          setChartData(initialData);
+          const interval = setInterval(updateData, 2000);
+          return () => clearInterval(interval);
+        }, [updateData]);
+
+        return { processes, chartData, metrics, killProcess, restartProcess };
+      }
+
+      /* ---------------- UI Components (JSX) ---------------- */
+
+      function Header({ alertCount }) {
+        return (
+          <header className="mb-8 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg bg-primary/10 p-2">
+                <div style={{width:40,height:40,display:'flex',alignItems:'center',justifyContent:'center',color:'hsl(var(--primary))'}}>
+                  <IconActivity size={22} />
+                </div>
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">Process Monitor</h1>
+                <p className="text-sm text-muted-foreground">Real-time system monitoring dashboard</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button className="relative p-2 rounded-md hover:bg-white/3">
+                <IconBell />
+                {alertCount > 0 && (
+                  <span style={{
+                    position:'absolute', right:-6, top:-6, height:20, width:20, display:'flex', alignItems:'center', justifyContent:'center',
+                    borderRadius:999, background:'hsl(var(--destructive))', color:'hsl(var(--destructive-foreground))', fontSize:11, fontWeight:600
+                  }}>{alertCount}</span>
+                )}
+              </button>
+              <button className="p-2 rounded-md hover:bg-white/3">
+                <IconSettings />
+              </button>
+            </div>
+          </header>
+        );
+      }
+
+      function StatCard({ title, value, icon, trend, variant='default' }) {
+        const variantStyles = {
+          default: '',
+          warning: '',
+          danger: '',
+          success: ''
+        };
+        const iconColor = variant === 'danger' ? 'hsl(var(--destructive))' : variant === 'warning' ? 'hsl(var(--warning))' : variant === 'success' ? 'hsl(var(--success))' : 'hsl(var(--primary))';
+
+        return (
+          <div className="stat-card">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">{title}</p>
+                <p className="mt-2 text-3xl font-bold tracking-tight">{value}</p>
+                {trend && (
+                  <p className={"mt-1 text-sm " + (trend.isPositive ? 'text-success' : 'text-destructive')}>
+                    {trend.isPositive ? '↑' : '↓'} {Math.abs(trend.value)}%
+                  </p>
+                )}
+              </div>
+              <div style={{borderRadius:12, background:'hsl(var(--secondary))', padding:12, color:iconColor}}>
+                {icon}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function UsageGauge({ label, value, maxValue=100, variant='cpu' }) {
+        const percentage = (value / maxValue) * 100;
+        const getColor = () => {
+          if (percentage > 80) return 'hsl(var(--destructive))';
+          if (percentage > 60) return 'hsl(var(--warning))';
+          return variant === 'cpu' ? 'hsl(var(--primary))' : 'hsl(var(--chart-2))';
+        };
+        const glow = percentage > 80 ? 'glow-danger' : percentage > 60 ? 'glow-warning' : '';
+
+        return (
+          <div className="chart-container">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-sm font-medium text-muted-foreground">{label}</h4>
+              <span className={"text-2xl font-bold font-mono " + (percentage>80? 'text-destructive': percentage>60? 'text-warning': '')}>
+                {value.toFixed(1)}%
+              </span>
+            </div>
+            <div className="progress-bar">
+              <div className="progress-bar-fill" style={{width: percentage + "%", background: getColor() }} />
+            </div>
+            <div className="mt-2 flex justify-between text-xs text-muted-foreground">
+              <span>0%</span>
+              <span>50%</span>
+              <span>100%</span>
+            </div>
+          </div>
+        );
+      }
+
+      function ProcessTable({ processes, onKill, onRestart }) {
+        const getStatusClass = (status) => {
+          switch (status) {
+            case 'running': return 'status-running';
+            case 'sleeping': return 'status-idle';
+            case 'stopped': return 'status-stopped';
+            case 'zombie': return 'status-warning';
+            default: return 'status-idle';
+          }
+        };
+        const getStatusText = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+        const cpuColor = (cpu) => cpu > 70 ? 'text-destructive' : cpu > 40 ? 'text-warning' : 'text-success';
+        const memColor = (m) => m > 70 ? 'text-destructive' : m > 50 ? 'text-warning' : 'text-success';
+
+        return (
+          <div className="chart-container overflow-hidden">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Process List</h3>
+              <span className="text-sm text-muted-foreground">{processes.filter(p => p.status === 'running').length} running</span>
+            </div>
+            <div style={{overflowX:'auto'}}>
+              <table className="min-w-full" style={{width:'100%', borderCollapse:'collapse'}}>
+                <thead>
+                  <tr style={{borderBottom:'1px solid hsl(var(--border))'}}>
+                    <th className="text-muted-foreground text-left p-2">PID</th>
+                    <th className="text-muted-foreground text-left p-2">Name</th>
+                    <th className="text-muted-foreground text-left p-2">Status</th>
+                    <th className="text-muted-foreground text-left p-2">CPU %</th>
+                    <th className="text-muted-foreground text-left p-2">Memory %</th>
+                    <th className="text-muted-foreground text-left p-2">User</th>
+                    <th className="text-muted-foreground text-right p-2">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {processes.map((p) => (
+                    <tr key={p.pid} style={{borderBottom:'1px solid hsl(var(--border))'}} className="hover:bg-white/2">
+                      <td className="font-mono text-sm p-2">{p.pid}</td>
+                      <td className="font-medium p-2">{p.name}</td>
+                      <td className="p-2">
+                        <div className="flex items-center gap-2">
+                          <span className={"status-indicator " + getStatusClass(p.status)} />
+                          <span className="text-sm">{getStatusText(p.status)}</span>
+                        </div>
+                      </td>
+                      <td className={"font-mono text-sm p-2 " + (p.cpu>70 ? 'text-destructive' : p.cpu>40 ? 'text-warning' : '')}>
+                        {p.cpu.toFixed(1)}%
+                      </td>
+                      <td className={"font-mono text-sm p-2 " + (p.memory>70 ? 'text-destructive' : p.memory>50 ? 'text-warning' : '')}>
+                        {p.memory.toFixed(1)}%
+                      </td>
+                      <td className="text-sm text-muted-foreground p-2">{p.user}</td>
+                      <td className="text-right p-2">
+                        <div style={{display:'flex',justifyContent:'flex-end',gap:8}}>
+                          <button onClick={() => onRestart(p.pid)} className="px-3 py-1 rounded-md hover:bg-white/3">Restart</button>
+                          <button onClick={() => onKill(p.pid)} className="px-3 py-1 rounded-md text-white" style={{background:'hsl(var(--destructive))'}}>Kill</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      }
+
+      /* MetricsChart using Chart.js */
+      function MetricsChart({ data, title }) {
+        const canvasRef = useRef(null);
+        const chartRef = useRef(null);
+
+        useEffect(() => {
+          if (!canvasRef.current) return;
+          const ctx = canvasRef.current.getContext('2d');
+
+          // prepare chart data
+          const labels = data.map(d => d.time);
+          const cpuData = data.map(d => d.cpu);
+          const memData = data.map(d => d.memory);
+
+          if (chartRef.current) {
+            chartRef.current.data.labels = labels;
+            chartRef.current.data.datasets[0].data = cpuData;
+            chartRef.current.data.datasets[1].data = memData;
+            chartRef.current.update();
+            return;
+          }
+
+          chartRef.current = new Chart(ctx, {
+            type: 'line',
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: 'CPU Usage',
+                  data: cpuData,
+                  borderColor: 'hsl(180 70% 50%)',
+                  tension: 0.4,
+                  borderWidth: 2,
+                  pointRadius: 0,
+                  fill: false
+                },
+                {
+                  label: 'Memory Usage',
+                  data: memData,
+                  borderColor: 'hsl(280 70% 60%)',
+                  tension: 0.4,
+                  borderWidth: 2,
+                  pointRadius: 0,
+                  fill: false
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                x: {
+                  ticks: { color: 'hsl(215 20% 55%)' },
+                  grid: { color: 'transparent' }
+                },
+                y: {
+                  min: 0,
+                  max: 100,
+                  ticks: { callback: (val) => val + '%', color: 'hsl(215 20% 55%)' },
+                  grid: { color: 'rgba(255,255,255,0.03)' }
+                }
+              },
+              plugins: {
+                legend: { labels: { color: 'hsl(var(--foreground))' } },
+                tooltip: { backgroundColor: 'hsl(var(--card))', titleColor: 'hsl(215 20% 55%)', bodyColor: 'hsl(var(--foreground))' }
+              }
+            }
+          });
+
+        }, [data]);
+
+        return (
+          <div className="chart-container">
+            <h3 className="mb-4 text-lg font-semibold">{title}</h3>
+            <div style={{height: '280px'}}>
+              <canvas ref={canvasRef}></canvas>
+            </div>
+          </div>
+        );
+      }
+
+      /* ---------------- Main Page ---------------- */
+      function App() {
+        const { processes, chartData, metrics, killProcess, restartProcess } = useProcessData();
+
+        const handleKill = (pid) => {
+          killProcess(pid);
+          // simple toast (native)
+          const t = document.createElement('div');
+          t.innerText = `Process ${pid} killed`;
+          Object.assign(t.style, {position:'fixed', right:16, bottom:16, background:'rgba(0,0,0,0.7)', color:'#fff', padding:'10px 14px', borderRadius:8});
+          document.body.appendChild(t);
+          setTimeout(()=>t.remove(),2500);
+        };
+        const handleRestart = (pid) => {
+          restartProcess(pid);
+          const t = document.createElement('div');
+          t.innerText = `Process ${pid} restarted`;
+          Object.assign(t.style, {position:'fixed', right:16, bottom:16, background:'rgba(0,0,0,0.7)', color:'#fff', padding:'10px 14px', borderRadius:8});
+          document.body.appendChild(t);
+          setTimeout(()=>t.remove(),2500);
+        };
+
+        return (
+          <div className="min-h-screen p-6 lg:p-8 container-wide">
+            <Header alertCount={metrics.activeAlerts} />
+
+            {/* Stats Grid */}
+            <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard
+                title="CPU Usage"
+                value={`${metrics.cpuUsage.toFixed(1)}%`}
+                icon={<IconCpu />}
+                variant={metrics.cpuUsage > 70 ? 'danger' : metrics.cpuUsage > 50 ? 'warning' : 'default'}
+              />
+              <StatCard
+                title="Memory Usage"
+                value={`${metrics.memoryUsage.toFixed(1)}%`}
+                icon={<IconHardDrive />}
+                variant={metrics.memoryUsage > 75 ? 'danger' : metrics.memoryUsage > 60 ? 'warning' : 'default'}
+              />
+              <StatCard
+                title="Total Processes"
+                value={metrics.totalProcesses}
+                icon={<IconActivity />}
+                variant="success"
+              />
+              <StatCard
+                title="Active Alerts"
+                value={metrics.activeAlerts}
+                icon={<IconAlert />}
+                variant={metrics.activeAlerts > 0 ? 'warning' : 'default'}
+              />
+            </div>
+
+            {/* Charts Row */}
+            <div className="mb-8 grid gap-6 lg:grid-cols-3">
+              <div className="lg:col-span-2">
+                <MetricsChart data={chartData} title="System Performance" />
+              </div>
+              <div className="space-y-4">
+                <UsageGauge label="CPU Utilization" value={metrics.cpuUsage} variant="cpu" />
+                <UsageGauge label="Memory Utilization" value={metrics.memoryUsage} variant="memory" />
+              </div>
+            </div>
+
+            {/* Process Table */}
+            <ProcessTable processes={processes} onKill={handleKill} onRestart={handleRestart} />
+          </div>
+        );
+      }
+
+      /* Mount app */
+      const rootEl = document.getElementById('root');
+      const root = ReactDOM.createRoot(rootEl);
+      root.render(<App />);
+
+    </script>
+  </body>
+</html>
